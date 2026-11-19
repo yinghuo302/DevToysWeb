@@ -93,6 +93,8 @@
             case 'setMarkdown':
               if (!ed) break;
               ed.setMarkdown(typeof data.value === 'string' ? data.value : '');
+              // 程序化设置也当作一次内容变化回传，让父站持久化与显示保持一致。
+              post('markdown-change', { value: ed.getMarkdown() });
               break;
             case 'getMarkdown':
               if (ed) post('markdown', { value: ed.getMarkdown(), requestId: data.requestId });
@@ -101,7 +103,10 @@
               if (ed) ed.setTheme(data.value === 'dark' ? 'dark' : 'light');
               break;
             case 'setSourceMode':
-              if (ed) ed.setSourceMode(!!data.value);
+              if (ed) { ed.setSourceMode(!!data.value); post('source-mode', { value: ed.isSourceMode() }); }
+              break;
+            case 'toggleSourceMode':
+              if (ed) { ed.toggleSourceMode(); post('source-mode', { value: ed.isSourceMode() }); }
               break;
             case 'clear':
               if (ed) ed.setMarkdown('');

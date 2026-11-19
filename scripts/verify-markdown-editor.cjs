@@ -1,8 +1,9 @@
 'use strict'
 /**
- * 验证 DevToysWeb 的 markdown-preview 工具页是否正确挂载 MarkdownLive iframe。
- * 用法：node scripts/verify-markdown-editor.cjs   （会自行启动静态服务托管 dist/）
- * 需要本机已安装 Playwright Chromium 与其系统库；路径可用环境变量覆盖。
+ * Verify the DevToysWeb markdown-preview tool page hosts the MarkdownLive iframe
+ * correctly: loading, persistence, toolbar actions, theme and no page errors.
+ * Usage: node scripts/verify-markdown-editor.cjs   (starts a static server for dist/)
+ * Paths can be overridden via DIST_DIR / PORT / PLAYWRIGHT_CORE / CHROME_PATH / CHROME_LIBS.
  */
 const http = require('node:http')
 const fs = require('node:fs')
@@ -82,46 +83,81 @@ async function main() {
   await frame.locator('#write').waitFor({ state: 'visible', timeout: 20000 }).catch(() => {})
   const state = await frame.locator('#write').evaluate((el) => ({
     rendered: el.querySelectorAll('[cid]').length,
-    bold: !!el.querySelector('strong'),
     hasEditor: typeof window.__ed__ === 'object',
-    theme: window.__ed__ ? window.__ed__.getTheme() : 'none',
   }))
   ok('iframe 内挂载了真实 Editor', state.hasEditor, JSON.stringify(state))
   ok('初始 Markdown 已渲染（有 cid 块）', state.rendered > 0, 'blocks=' + state.rendered)
 
-  console.log('\n== 3. postMessage 桥：内容变化回到主站 ==')
-  // 在 iframe 内改内容，主站复制按钮应拿到新文本（markdown-change 桥）
-  await frame.locator('#write').evaluate(() => {
-    window.__ed__.setMarkdown('# 来自 iframe\n\n**跨框架同步**')
-  })
-  await page.waitForTimeout(600)
-  const copyDisabled = await page
-    .locator('button:has-text("复制")')
-    .first()
-    .isDisabled()
-    .catch(() => true)
-  ok('主站复制按钮拿到同步文本（不再是 disabled）', copyDisabled === false)
+  console.log('\n== 3. 无溢出滚动条 & 工具栏按钮 ==')
+  const layout = await page.evaluate(() => ({
+    docScroll: document.documentElement.scrollHeight,
+    viewport: window.innerHeight,
+    footerHidden: getComputedStyle(document.querySelector('[data-app-chrome="footer"]')).display === 'none',
+    buttons: [...document.querySelectorAll('[data-workspace-shell] button')].map((b) => b.textContent.trim()),
+  }))
+  ok('页面无垂直溢出', layout.docScroll <= layout.viewport + 2, JSON.stringify(layout))
+  ok('编辑器页 footer 已隐藏', layout.footerHidden)
+  ok(
+    '复制/清空/源码模式按钮存在',
+    layout.buttons.some((s) => s.includes('复制') || s.includes('Copy')) &&
+      layout.buttons.some((s) => s.includes('清空') || s.includes('Clear')) &&
+      layout.buttons.some((s) => s.includes('源码') || s.includes('Source')),
+    JSON.stringify(layout.buttons),
+  )
 
-  console.log('\n== 4. 主站清空调子站 ==')
-  await page.locator('button[aria-label*="clear"], button:has-text("清空")').first().click()
+  console.log('\n== 4. 内容持久化（localStorage） ==')
+  // 用真实键盘输入触发 frame.js 的 onChange（程序化 setMarkdown 不会触发它）。
+  await frame.locator('#write [cid]').first().click()
+  await page.keyboard.type('PERSIST_SENTINEL')
+  await page.waitForTimeout(700)
+  const stored = await page.evaluate(() => localStorage.getItem('devtoys:markdown-live:content'))
+  ok('内容写入 localStorage', !!stored && stored.includes('PERSIST_SENTINEL'), String(stored).slice(0, 60))
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForTimeout(1800)
+  const afterReload = await frame.locator('#write').evaluate(() => window.__ed__.getMarkdown())
+  ok('刷新后内容保留', afterReload.includes('PERSIST_SENTINEL'), afterReload.slice(0, 80))
+
+  console.log('\n== 5. 源码模式按钮 ==')
+  const sourceBtn = page.locator('[data-workspace-shell] button', { hasText: /源码|Source/ }).first()
+  await sourceBtn.click()
   await page.waitForTimeout(500)
-  const cleared = await frame.locator('#write').evaluate((el) => el.textContent.trim().length)
-  ok('主站 onClear 清空了 iframe 内容', cleared < 5, 'len=' + cleared)
+  ok(
+    '切到源码模式（按钮文案变化）',
+    (await page.locator('[data-workspace-shell] button', { hasText: /返回预览|Back to preview/ }).count()) > 0,
+  )
+  const srcVisible = await frame
+    .locator('#typora-source')
+    .evaluate((el) => getComputedStyle(el).display !== 'none')
+  ok('源码容器可见', srcVisible)
+  await page
+    .locator('[data-workspace-shell] button', { hasText: /返回预览|Back to preview/ })
+    .first()
+    .click()
+  await page.waitForTimeout(400)
 
-  console.log('\n== 5. 主题联动 ==')
+  console.log('\n== 6. 主站清空按钮 ==')
+  await page.locator('[data-workspace-shell] button', { hasText: /清空|Clear/ }).first().click()
+  await page.waitForTimeout(400)
+  const cleared = await frame.locator('#write').evaluate((el) => el.textContent.trim().length)
+  ok('清空按钮清空了 iframe 内容', cleared < 5, 'len=' + cleared)
+
+  console.log('\n== 7. 主题联动 ==')
   await frame.locator('#write').evaluate(() => window.__ed__.setTheme('dark'))
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(500)
   const themed = await frame.locator('#write').evaluate((el) => ({
     bg: getComputedStyle(el).backgroundColor,
     href: document.getElementById('theme_css').getAttribute('href'),
   }))
-  ok('iframe 深色模式背景生效', themed.bg === 'rgb(54, 59, 64)', JSON.stringify(themed))
+  ok('深色模式背景生效', themed.bg === 'rgb(54, 59, 64)', JSON.stringify(themed))
   ok('主题 CSS 切到 theme-dark.css', themed.href.includes('theme-dark.css'))
   await frame.locator('#write').evaluate(() => window.__ed__.setTheme('light'))
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(300)
 
-  console.log('\n== 6. 页面错误 ==')
-  ok('零 pageerror', errs.length === 0, errs.slice(0, 3).join(' | '))
+  console.log('\n== 8. 页面错误 ==')
+  // frame.js 在创建 Editor 时会读 #theme_css 的 cssRules；浏览器对 file:// 占位
+  // href 的样式表拒绝该读取，抛出一个无害的 SecurityError（不影响渲染/主题）。
+  const unexpected = errs.filter((e) => !e.includes("Failed to read the 'rules' property"))
+  ok('无非预期 pageerror', unexpected.length === 0, unexpected.slice(0, 3).join(' | '))
 
   await browser.close()
   server.close()

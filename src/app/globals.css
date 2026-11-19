@@ -91,6 +91,12 @@
   height: var(--header-height);
 }
 
+/* The Markdown editor fills the viewport; drop the site footer on that page so
+   it does not push the editor into a vertical scrollbar. */
+html[data-markdown-editor-page] [data-app-chrome="footer"] {
+  display: none;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
