@@ -54,7 +54,7 @@
     // 3) 加载 frame.js 一次并缓存
     if (!hostPromise) {
       var hostOpts = global.__FRAME_EVAL__ ? { evalCode: global.__FRAME_EVAL__ } : undefined;
-      hostPromise = global.TyporaFrameHost.load(base + '/vendor/frame.js', hostOpts);
+      hostPromise = global.MarkdownFrameHost.load(base + '/vendor/frame.js', hostOpts);
     }
     var host = await hostPromise;
     var moduleOf = host.moduleOf;

@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{let p=decodeURIComponent(req.url.spli
    srcScripts:[...document.querySelectorAll('script[src]')].map(s=>s.getAttribute('src')),
    _options:typeof window._options+' / '+JSON.stringify(window._options),
    documentState:typeof window._documentState,
-   typoraLiveEnv:typeof window.MarkdownLiveEnv, frameHost:typeof window.TyporaFrameHost, mount:typeof window.MarkdownLive
+   typoraLiveEnv:typeof window.MarkdownLiveEnv, frameHost:typeof window.MarkdownFrameHost, mount:typeof window.MarkdownLive
   },null,2)))
  }
  console.log('\n=== logs ===\n'+logs.slice(0,30).join('\n'))

@@ -130,7 +130,7 @@
     };
   }
 
-  global.TyporaFrameHost = {
+  global.MarkdownFrameHost = {
     load: load,
     transform: transform,
     moduleOf: moduleOf,
