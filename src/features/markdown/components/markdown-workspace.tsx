@@ -22,7 +22,7 @@ export const MarkdownWorkspace = ({ tool }: WorkspaceProps) => {
   return (
     <WorkspaceShell tool={tool} onClear={editor.clear} hideGuide={true}>
       <Card className="overflow-hidden border-border/70">
-        <CardContent className="flex h-[calc(100vh-13rem)] min-h-[560px] flex-col p-0">
+        <CardContent className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col p-0">
           <PaneHeader
             title={t('ライブエディタ', 'Live editor', '实时编辑器')}
             actions={<CopyButton value={editor.markdown} />}
@@ -31,6 +31,7 @@ export const MarkdownWorkspace = ({ tool }: WorkspaceProps) => {
             <iframe
               ref={editor.iframeRef}
               src={MARKDOWN_EDITOR_URL}
+              onLoad={editor.handleIframeLoad}
               title={t('Markdown ライブエディタ', 'Markdown live editor', 'Markdown 实时编辑器')}
               className="h-full w-full border-0"
               // The sub-site is same-origin static content we ship ourselves.

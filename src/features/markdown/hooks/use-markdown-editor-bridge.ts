@@ -39,11 +39,20 @@ export const useMarkdownEditorBridge = (initialMarkdown: string) => {
   const [error, setError] = useState('')
   const seededRef = useRef(false)
   const pingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const pingAttemptsRef = useRef(0)
 
   const send = useCallback((type: string, payload: Record<string, unknown> = {}) => {
     const win = iframeRef.current?.contentWindow
     if (!win) return
     win.postMessage({ source: TO_CHILD, type, ...payload }, window.location.origin)
+  }, [])
+
+  /** Re-handshake when the iframe document (re)loads, e.g. dev HMR or a remount. */
+  const handleIframeLoad = useCallback(() => {
+    pingAttemptsRef.current = 0
+    seededRef.current = false
+    setError('')
+    setReady(false)
   }, [])
 
   useEffect(() => {
@@ -76,14 +85,20 @@ export const useMarkdownEditorBridge = (initialMarkdown: string) => {
   // so a one-shot handshake leaves the UI stuck on "Loading editor…" after a
   // refresh. Ask the child for its state repeatedly until it answers, then stop.
   useEffect(() => {
-    if (ready) return
-    send('ping')
-    pingRef.current = setInterval(() => send('ping'), 400)
+    if (ready || error) return
+    const ping = () => {
+      // Bound the handshake: a broken iframe must not be pinged forever.
+      if (pingAttemptsRef.current >= 25 || document.visibilityState !== 'visible') return
+      pingAttemptsRef.current += 1
+      send('ping')
+    }
+    ping()
+    pingRef.current = setInterval(ping, 400)
     return () => {
       if (pingRef.current) clearInterval(pingRef.current)
       pingRef.current = null
     }
-  }, [ready, send])
+  }, [ready, error, send])
 
   // Seed the editor once, after the iframe reports ready. We deliberately do
   // NOT push later `markdown` changes back into the child: that would overwrite
@@ -110,6 +125,7 @@ export const useMarkdownEditorBridge = (initialMarkdown: string) => {
 
   return {
     iframeRef,
+    handleIframeLoad,
     ready,
     markdown,
     error,
