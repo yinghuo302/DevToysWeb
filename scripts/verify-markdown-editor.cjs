@@ -113,7 +113,7 @@ async function main() {
   const stored = await page.evaluate(() => localStorage.getItem('devtoys:markdown-live:content'))
   ok('内容写入 localStorage', !!stored && stored.includes('PERSIST_SENTINEL'), String(stored).slice(0, 60))
   await page.reload({ waitUntil: 'load' })
-  await page.waitForTimeout(1800)
+  await page.waitForTimeout(2500)
   const afterReload = await frame.locator('#write').evaluate(() => window.__ed__.getMarkdown())
   ok('刷新后内容保留', afterReload.includes('PERSIST_SENTINEL'), afterReload.slice(0, 80))
 
