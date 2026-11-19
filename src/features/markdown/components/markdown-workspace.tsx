@@ -16,27 +16,23 @@ import { MARKDOWN_EDITOR_URL, useMarkdownEditorBridge } from '../hooks/use-markd
  */
 export const MarkdownWorkspace = ({ tool }: WorkspaceProps) => {
   const t = useTranslate()
-  const initial = t(
-    '# Markdown\n\n**太字** や *斜体*、`コード`、[リンク](https://example.com) をその場でレンダリング。\n\n- 項目 1\n- 項目 2\n\n> 引用も **強調** も使えます。\n\n```js\nconst x = 1\n```',
-    '# Markdown\n\n**Bold** and *italic*, `code`, and [links](https://example.com) render live.\n\n- Item 1\n- Item 2\n\n> Quotes and **emphasis** work too.\n\n```js\nconst x = 1\n```',
-    '# Markdown\n\n**粗体**、*斜体*、`代码` 与 [链接](https://example.com) 即时渲染。\n\n- 项目 1\n- 项目 2\n\n> 引用与 **强调** 同样可用。\n\n```js\nconst x = 1\n```',
-  )
+  const initial = '# 未命名文档'
   const editor = useMarkdownEditorBridge(initial)
 
   return (
-    <WorkspaceShell tool={tool} onClear={editor.clear}>
+    <WorkspaceShell tool={tool} onClear={editor.clear} hideGuide={true}>
       <Card className="overflow-hidden border-border/70">
-        <CardContent className="flex min-h-[560px] flex-col p-0">
+        <CardContent className="flex h-[calc(100vh-13rem)] min-h-[560px] flex-col p-0">
           <PaneHeader
             title={t('ライブエディタ', 'Live editor', '实时编辑器')}
             actions={<CopyButton value={editor.markdown} />}
           />
-          <div className="relative flex-1">
+          <div className="relative min-h-0 flex-1">
             <iframe
               ref={editor.iframeRef}
               src={MARKDOWN_EDITOR_URL}
               title={t('Markdown ライブエディタ', 'Markdown live editor', 'Markdown 实时编辑器')}
-              className="h-full min-h-[520px] w-full border-0"
+              className="h-full w-full border-0"
               // The sub-site is same-origin static content we ship ourselves.
               sandbox="allow-scripts allow-same-origin"
             />

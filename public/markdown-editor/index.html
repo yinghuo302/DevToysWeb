@@ -83,23 +83,31 @@
         if (!data || data.source !== 'devtoys-markdown') return;
         if (!parentOrigin) parentOrigin = ev.origin;
         if (ev.origin !== parentOrigin) return;
-        if (!ed) return;         // mount 完成前的消息在 ready 后由主站重发
         try {
           switch (data.type) {
+            case 'ping':
+              // 父站可能在我们的 ready 消息发出后才挂上监听（dev StrictMode 重挂载），
+              // 因此每次收到 ping 都回一个 ready；父站拿到后自行停止 ping。
+              if (ed) post('ready', {});
+              else if (window.parent !== window) {
+                window.parent.postMessage({ source: 'markdown-live', type: 'ready' }, ev.origin);
+              }
+              break;
             case 'setMarkdown':
+              if (!ed) break;
               ed.setMarkdown(typeof data.value === 'string' ? data.value : '');
               break;
             case 'getMarkdown':
-              post('markdown', { value: ed.getMarkdown(), requestId: data.requestId });
+              if (ed) post('markdown', { value: ed.getMarkdown(), requestId: data.requestId });
               break;
             case 'setTheme':
-              ed.setTheme(data.value === 'dark' ? 'dark' : 'light');
+              if (ed) ed.setTheme(data.value === 'dark' ? 'dark' : 'light');
               break;
             case 'setSourceMode':
-              ed.setSourceMode(!!data.value);
+              if (ed) ed.setSourceMode(!!data.value);
               break;
             case 'clear':
-              ed.setMarkdown('');
+              if (ed) ed.setMarkdown('');
               break;
             default:
               break;

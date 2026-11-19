@@ -17,10 +17,13 @@ export const WorkspaceShell = ({
   tool,
   onClear,
   children,
+  hideGuide = false,
 }: {
   tool: ToolDefinition
   onClear: () => void
   children: React.ReactNode
+  /** Hide the "how to use" notes for tools that embed a full-page editor. */
+  hideGuide?: boolean
 }) => {
   const { locale, dictionary } = useLocale()
   const { maximized, browserFullscreen, toggleMaximized, toggleBrowserFullscreen } = useFullscreen()
@@ -104,7 +107,7 @@ export const WorkspaceShell = ({
         </div>
       </header>
       {children}
-      {!maximized && <WorkspaceGuide tool={tool} />}
+      {!(maximized || hideGuide) && <WorkspaceGuide tool={tool} />}
     </div>
   )
 }

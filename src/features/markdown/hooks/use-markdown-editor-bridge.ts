@@ -38,6 +38,7 @@ export const useMarkdownEditorBridge = (initialMarkdown: string) => {
   const [markdown, setMarkdown] = useState(initialMarkdown)
   const [error, setError] = useState('')
   const seededRef = useRef(false)
+  const pingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const send = useCallback((type: string, payload: Record<string, unknown> = {}) => {
     const win = iframeRef.current?.contentWindow
@@ -69,6 +70,20 @@ export const useMarkdownEditorBridge = (initialMarkdown: string) => {
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [])
+
+  // The child posts `ready` once when it mounts. In `next dev` the iframe can
+  // finish mounting before React attaches this listener (StrictMode remounts),
+  // so a one-shot handshake leaves the UI stuck on "Loading editor…" after a
+  // refresh. Ask the child for its state repeatedly until it answers, then stop.
+  useEffect(() => {
+    if (ready) return
+    send('ping')
+    pingRef.current = setInterval(() => send('ping'), 400)
+    return () => {
+      if (pingRef.current) clearInterval(pingRef.current)
+      pingRef.current = null
+    }
+  }, [ready, send])
 
   // Seed the editor once, after the iframe reports ready. We deliberately do
   // NOT push later `markdown` changes back into the child: that would overwrite
