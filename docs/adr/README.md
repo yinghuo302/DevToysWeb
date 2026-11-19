@@ -16,5 +16,6 @@
 | [0004](0004-host-standalone-static-sites.md) | Static export and local Nginx hosting | Accepted |
 | [0005](0005-single-package-root-src-dist.md) | Single pnpm project with root src and dist | Accepted |
 | [0007](0007-normalize-windows-static-export-rsc-paths.md) | Normalize Windows static-export RSC payload paths | Accepted |
+| [0008](0008-markdown-live-editor-static-subsite.md) | Host TyporaLive Markdown editor as an isolated static sub-site | Accepted |
 
 テンプレート: [template.md](template.md)

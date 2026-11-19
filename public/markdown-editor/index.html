@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markdown Live Editor</title>
+  <!-- 按 上游 原 window.html 的顺序预加载全部 CSS：installStyles() 的幂等检查会跳过，
+       避免 base.css 晚于主题加载而覆盖 --bg-color。frame.js 的 setTheme() 也依赖这些节点。 -->
+  <link rel="stylesheet" href="./css/bootstrap.css" data-markdown-live="bootstrap.css">
+  <link rel="stylesheet" href="./css/mermaid.css" data-markdown-live="mermaid.css">
+  <link rel="stylesheet" href="./css/font-awesome-4.1.0/css/font-awesome.min.css" data-markdown-live="font-awesome-4.1.0/css/font-awesome.min.css">
+  <link rel="stylesheet" href="./css/ionicons-2.0.1/css/ionicons.min.css" data-markdown-live="ionicons-2.0.1/css/ionicons.min.css">
+  <link rel="stylesheet" href="./css/typora-icon/style.css" data-markdown-live="typora-icon/style.css">
+  <link rel="stylesheet" href="./css/typora-file-icon/style.css" data-markdown-live="typora-file-icon/style.css">
+  <link rel="stylesheet" href="./css/base.css" data-markdown-live="base.css">
+  <link rel="stylesheet" href="./css/base-control.css" data-markdown-live="base-control.css">
+  <link rel="stylesheet" href="./css/codemirror.css" data-markdown-live="codemirror.css">
+  <link rel="stylesheet" href="./css/window.css" data-markdown-live="window.css">
+  <link rel="stylesheet" href="./css/megamenu.css" data-markdown-live="megamenu.css">
+  <link rel="stylesheet" href="./css/theme.css" id="theme_css" data-markdown-live="theme.css">
+  <link rel="stylesheet" href="" id="base_user_css">
+  <link rel="stylesheet" href="" id="theme_user_css">
+  <link rel="stylesheet" href="" id="bg_css">
+  <style>
+    /* 子站独立运行：chrome 用主题变量，深色时由 setTheme() 切换 html 属性 */
+    :root {
+      --demo-bg: #ffffff;
+      --demo-border: #e3e6ea;
+      --demo-text: #222222;
+      --demo-btn: #ffffff;
+      --demo-btn-hover: #f0f3f7;
+    }
+    html[data-markdown-live-theme="dark"] {
+      --demo-bg: var(--bg-color, #363B40);
+      --demo-border: #4a4f55;
+      --demo-text: var(--text-color, #b8bfc6);
+      --demo-btn: #3b4046;
+      --demo-btn-hover: #4a5057;
+    }
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--demo-bg); color: var(--demo-text);
+           font-family: -apple-system, "Segoe UI", "Microsoft Yahei", sans-serif; }
+    #app { display: flex; flex-direction: column; height: 100%; }
+    #tl-stage { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--demo-bg); }
+    /* mount() 会把目标 div 的 id 改成 #write，样式用 class */
+    .tl-editor { min-height: 100%; padding: 24px 36px; outline: none; box-sizing: border-box;
+                 background: var(--demo-bg); }
+    #tl-status { position: fixed; right: 8px; bottom: 6px; font-size: 11px; opacity: .5; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="tl-stage"><div id="editor" class="tl-editor"></div></div>
+  </div>
+  <div id="tl-status">loading…</div>
+
+  <script>
+    // 上游 原本由 Electron preload 注入；frame.js 的 File.readOption()
+    // 里有裸 `_options` 引用，缺定义会抛 ReferenceError。
+    window._options = window._options || {}
+    // frame.js 的 setTheme() 会拼接 currentThemeFolder 去找 user css；
+    // 浏览器版本没有真实主题目录，给一个空前缀避免拼出 file://undefined/...
+    window._options.currentThemeFolder = ''
+    window._documentState = window._documentState || undefined
+  </script>
+  <script src="./src/environment.js"></script>
+  <script src="./src/frame-host.js"></script>
+  <script src="./src/mount.js"></script>
+  <script>
+    (function () {
+      var status = document.getElementById('tl-status');
+      var ed = null;
+      var parentOrigin = null;   // 由首条 devtoys 消息确定，后续只接受同源
+
+      function post(type, payload) {
+        if (!parentOrigin) return;
+        try { window.parent.postMessage(Object.assign({ source: 'markdown-live', type: type }, payload || {}), parentOrigin); }
+        catch (e) {}
+      }
+
+      window.addEventListener('message', function (ev) {
+        var data = ev.data;
+        if (!data || data.source !== 'devtoys-markdown') return;
+        if (!parentOrigin) parentOrigin = ev.origin;
+        if (ev.origin !== parentOrigin) return;
+        if (!ed) return;         // mount 完成前的消息在 ready 后由主站重发
+        try {
+          switch (data.type) {
+            case 'setMarkdown':
+              ed.setMarkdown(typeof data.value === 'string' ? data.value : '');
+              break;
+            case 'getMarkdown':
+              post('markdown', { value: ed.getMarkdown(), requestId: data.requestId });
+              break;
+            case 'setTheme':
+              ed.setTheme(data.value === 'dark' ? 'dark' : 'light');
+              break;
+            case 'setSourceMode':
+              ed.setSourceMode(!!data.value);
+              break;
+            case 'clear':
+              ed.setMarkdown('');
+              break;
+            default:
+              break;
+          }
+        } catch (e) { post('error', { message: String(e && e.message || e) }); }
+      });
+
+      (async function () {
+        try {
+          ed = await MarkdownLive.mount('#editor', {
+            base: '.',
+            markdown: '',
+            onChange: function (md) { post('markdown-change', { value: md }); },
+            onReady: function () { status.textContent = ''; }
+          });
+          window.__ed__ = ed;
+          // frame.js 的 File.setTheme() 在启动时用 _options.currentThemeFolder
+          // 拼出 `file:///github.css` 写进 #theme_css；浏览器里该地址无效且读取
+          // 其 cssRules 会抛 SecurityError。等它的 setTimeout 跑完后改回相对路径。
+          setTimeout(function () {
+            var link = document.getElementById('theme_css');
+            if (link && /^file:/.test(link.getAttribute('href') || '')) {
+              link.setAttribute('href', './css/' + (ed.getTheme() === 'dark' ? 'theme-dark.css' : 'theme.css'));
+            }
+          }, 250);
+          if (window.parent !== window) {
+            window.parent.postMessage({ source: 'markdown-live', type: 'ready' }, '*');
+          }
+        } catch (e) {
+          status.textContent = '初始化失败: ' + (e && e.message || e);
+          if (window.parent !== window) {
+            window.parent.postMessage({ source: 'markdown-live', type: 'error', message: String(e && e.message || e) }, '*');
+          }
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

@@ -40,6 +40,32 @@ NEXT_PUBLIC_SITE_URL=http://localhost pnpm build
 
 确认 `dist/reports-site/index.html` 和所需资源存在，再把 `dist/` 的**内容**复制到 Nginx `root`。配置示例见 [`nginx-static-site.conf`](./nginx-static-site.conf)。不要把整个 `dist/` 套一层目录，也不要配置所有 URL 都回退到根 `index.html` 的 SPA rewrite；Next 静态导出会为每条路由生成独立 HTML。相机、定位和 Web Crypto 需要安全上下文：HTTP 下建议使用 `localhost`，其他本地域名请配置 HTTPS。
 
+## 已接入的子站：`markdown-editor`
+
+`public/markdown-editor/` 是 `zh-CN/text/markdown-preview/` 工具页内嵌的编辑器的独立静态子站
+（见 ADR 0008）。它来自本仓库外的 `markdown-live/` 工程：直接引用 0.11.18 版本的原始
+`frame.js`，复用其真实的 Markdown 即时渲染逻辑（同一份 `contenteditable` DOM，
+光标进入块内显示源码标记、离开只显示渲染结果，并支持表格/公式/流程图/代码高亮）。
+
+- 目录内容：`index.html` 入口 + `src/`（宿主层 3 个 JS）+
+  `vendor/`（原样 `frame.js` / `window.html` / MathJax 配置）+
+  `css/`、`lib/`、`locales/`、`appsrc/`、`assets/`。全部资源用 `./` 相对路径引用，
+  静态导出后对应 `dist/markdown-editor/`，由 Nginx 直接服务。
+- 由 `src/features/markdown/components/markdown-workspace.tsx` 以
+  `<iframe src="/markdown-editor/">` 挂载；`frame.js` 会改写全局
+  `window.$` / `window.editor` / `window.File` 并向 `document.body` 注入节点，
+  因此**必须**放在独立 document 中，不能在主站页面直接加载。
+- 主站与子站用 `postMessage` 通信（消息带 `source` 判别字段，子站锁定首条消息的
+  `origin`，主站只接受来自自身 iframe 的消息）：
+  `ready` / `markdown-change` / `markdown` / `error` ↔
+  `setMarkdown` / `getMarkdown` / `setTheme` / `setSourceMode` / `clear`。
+  主题跟随主站 `next-themes` 的 `resolvedTheme`。
+- 子站不注册 service worker、不发起第三方网络请求；所有 Markdown 处理在浏览器本地完成。
+  `frame.js` 与 `lib/` 内的字节为 上游专有分发物，仅用于本地学习研究，勿再分发。
+- 完整复现步骤见本仓库外 `markdown-live/` 的
+  `docs/markdown-live-reproduction-guide.md`；更新该子站时按该文档的 §4 拷贝/生成命令，
+  并保留 `index.html` 里的 postMessage 桥。
+
 ## 网络功能与数据边界
 
 仓库没有自建后端 API。仅在有可用免费公共服务时保留网络工具，并在界面、指南中披露数据流和限制：
