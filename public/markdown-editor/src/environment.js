@@ -315,6 +315,17 @@
     // 永不 resolve → pasteHandler 挂起 → 粘贴无反应。
     // 但「对所有通道都立即回调」会误触发 File.setup/loadInitData 里的其它
     // 初始化 handler，导致编辑器内容被 reloadContent('') 清空（实测 12 块→1 块）。
+    // 浏览器里没有 Electron 主进程；外链由宿主 window.open 打开。
+    // frame.js 走两条路径：JSBridge.showInBrowser(url) 与
+    // bridge.callHandler("path.openURL", url)。只处理 http(s)，避免误开 file: 等。
+    function openExternalUrl(url) {
+      if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+      try {
+        var target = window.top && window.top !== window ? window.top : window;
+        target.open(url, '_blank', 'noopener,noreferrer');
+      } catch (e) { console.warn('[MarkdownLive] open link:', e); }
+    }
+
     var bridgeBase = {
       invoke: resolvedPromise,
       send: noop,
@@ -322,6 +333,7 @@
       registerHandler: noop,
       callSync: function () { return ''; },
       callHandler: function (channel, data, callback) {
+        if (channel === 'path.openURL') { openExternalUrl(data); return; }
         // 只对 clipboard.* 通道回调（粘贴链路需要 Promise resolve）。
         // 对其余通道（menu/window/...）不回调：全量回调会误触发
         // File.setup/loadInitData 的初始化 handler，把编辑器内容清空。
@@ -333,7 +345,7 @@
           }, 0);
         }
       },
-      showInBrowser: noop,
+      showInBrowser: openExternalUrl,
       putSetting: noop
     };
     var bridge = new Proxy(bridgeBase, {

@@ -74,7 +74,7 @@ export const MarkdownWorkspace = ({ tool }: WorkspaceProps) => {
               title={t('Markdown ライブエディタ', 'Markdown live editor', 'Markdown 实时编辑器')}
               className="h-full w-full border-0"
               // The sub-site is same-origin static content we ship ourselves.
-              sandbox="allow-scripts allow-same-origin"
+              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             />
             {!(editor.ready || editor.error) && (
               <div className="absolute inset-0 flex items-center justify-center bg-background/80 text-sm text-muted-foreground">
