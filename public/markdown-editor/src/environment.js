@@ -110,6 +110,26 @@
 
   /** 安装 CSS（顺序与 window.html 一致；base-control.css 是源码/预览切换的关键）。 */
   function installStyles(base) {
+    // 浏览器里 frame.js 的 File.isMac 有时为 true，setTheme() 会把主题 link 的
+    // href 拼成 file:///...（Electron 才有）。在 DOM 原型上拦截一次：任何
+    // <link> 被设置 file:// 的 href 时，主题改回本地相对路径、user css 置空。
+    // 原型级拦截可覆盖「节点此刻还不存在、之后才创建」的情况。
+    if (!global.__markdownLiveThemeHrefGuard) {
+      global.__markdownLiveThemeHrefGuard = true;
+      var proto = HTMLLinkElement && HTMLLinkElement.prototype;
+      if (proto && !proto.__markdownLiveSetAttr) {
+        var nativeSet = proto.setAttribute;
+        proto.setAttribute = function (name, value) {
+          if (name === 'href' && typeof value === 'string' && value.indexOf('file://') === 0) {
+            var file = value.split('/').pop();
+            value = /\.user\.css$/.test(file) ? '' : './css/theme.css';
+          }
+          return nativeSet.call(this, name, value);
+        };
+        proto.__markdownLiveSetAttr = true;
+      }
+    }
+
     // 图标字体不可少：表格工具条按钮里是 <span class="ty-icon">，
     // 缺 typora-icon/style.css 时按钮会塌缩成 12×4，看起来「没有菜单」。
     var css = [
