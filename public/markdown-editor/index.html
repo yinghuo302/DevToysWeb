@@ -62,6 +62,23 @@
     // 浏览器版本没有真实主题目录，给一个空前缀避免拼出 file://undefined/...
     window._options.currentThemeFolder = ''
     window._documentState = window._documentState || undefined
+
+    // frame.js 的 File.isMac 在浏览器里被判为 true，setTheme() 会把 theme_css /
+    // base_user_css / theme_user_css 的 href 拼成 file:///... 并加载失败。
+    // 在 frame.js 执行前拦截这三个节点的 setAttribute：file:// 的主题 css 改回本地
+    // 相对路径，user css 保持空 href（浏览器里本就没有用户样式文件）。
+    ;['theme_css', 'base_user_css', 'theme_user_css'].forEach(function (id) {
+      var link = document.getElementById(id)
+      if (!link) return
+      var nativeSet = link.setAttribute.bind(link)
+      link.setAttribute = function (name, value) {
+        if (name === 'href' && typeof value === 'string' && value.indexOf('file://') === 0) {
+          var file = value.split('/').pop()
+          value = /\.user\.css$/.test(file) ? '' : './css/theme.css'
+        }
+        return nativeSet(name, value)
+      }
+    })
   </script>
   <script src="./src/environment.js"></script>
   <script src="./src/frame-host.js"></script>
